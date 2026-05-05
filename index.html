@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pi Solver Live Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent-color: #38bdf8;
+            --text-color: #f8fafc;
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 20% 30%, rgba(56, 189, 248, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 80% 70%, rgba(139, 92, 246, 0.15) 0%, transparent 40%);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 800px;
+            backdrop-filter: blur(12px);
+            background: var(--card-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            text-align: center;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            background: rgba(34, 197, 94, 0.2);
+            border: 1px solid rgba(34, 197, 94, 0.4);
+            color: #4ade80;
+            border-radius: 99px;
+            font-size: 0.8rem;
+            margin-bottom: 2rem;
+            text-align: center;
+            width: fit-content;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .solve-card {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .solve-card { grid-template-columns: 1fr; }
+        }
+
+        .image-container {
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid var(--glass-border);
+            background: #000;
+            aspect-ratio: 4/3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .image-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transition: transform 0.3s ease;
+        }
+
+        .image-container img:hover {
+            transform: scale(1.05);
+        }
+
+        .solution-text {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #94a3b8;
+            margin-bottom: 8px;
+        }
+
+        .answer-box {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid var(--glass-border);
+            font-size: 1.1rem;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            min-height: 100px;
+        }
+
+        .time {
+            font-size: 0.8rem;
+            color: #64748b;
+            text-align: right;
+        }
+
+        .loader {
+            width: 20px;
+            height: 20px;
+            border: 2px solid #38bdf8;
+            border-bottom-color: transparent;
+            border-radius: 50%;
+            display: inline-block;
+            box-sizing: border-box;
+            animation: rotation 1s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes rotation {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div style="text-align: center;">
+            <div class="status-badge" id="status">
+                <span class="loader"></span> Listening for Solves...
+            </div>
+            <h1>Pi Solver Live</h1>
+        </div>
+
+        <div class="solve-card">
+            <div class="image-container">
+                <img id="problem-img" src="https://via.placeholder.com/800x600?text=Waiting+for+Capture" alt="Latest Capture">
+            </div>
+            <div class="solution-text">
+                <div class="label">Latest Solution</div>
+                <div class="answer-box" id="answer">
+                    Press the button on your Pi to start solving.
+                </div>
+                <div class="time" id="timestamp">--:--:--</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // REPLACE WITH YOUR FIREBASE CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyArOOEJm4_MP5GFat2QaLcIR0KdhDlYuTU",
+            authDomain: "jewls-8698d.firebaseapp.com",
+            projectId: "jewls-8698d",
+            storageBucket: "jewls-8698d.firebasestorage.app",
+            messagingSenderId: "383697169235",
+            appId: "1:383697169235:web:2778f9f424b774c0550fa6",
+            measurementId: "G-1BJTTEL2G2"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // Listen for updates in real-time
+        db.collection("solves").doc("latest").onSnapshot((doc) => {
+            if (doc.exists) {
+                const data = doc.data();
+                document.getElementById('answer').innerText = data.text || "No answer text.";
+                document.getElementById('problem-img').src = data.imageUrl || "https://via.placeholder.com/800x600?text=No+Image";
+                
+                if (data.timestamp) {
+                    const date = data.timestamp.toDate();
+                    document.getElementById('timestamp').innerText = date.toLocaleTimeString();
+                }
+
+                // Temporary high-light on update
+                const badge = document.getElementById('status');
+                badge.style.background = 'rgba(56, 189, 248, 0.2)';
+                badge.innerHTML = '✨ New Solve Received!';
+                setTimeout(() => {
+                    badge.style.background = 'rgba(34, 197, 94, 0.2)';
+                    badge.innerHTML = '<span class="loader"></span> Listening for Solves...';
+                }, 3000);
+            }
+        });
+    </script>
+</body>
+</html>
